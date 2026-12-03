@@ -1,0 +1,25 @@
+{
+  "appId": "com.cookieplayer.app",
+  "appName": "Cookie Player",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "cookieplayer.app"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#141218",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com"
+      ]
+    }
+  }
+}

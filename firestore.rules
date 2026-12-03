@@ -1,0 +1,47 @@
+rules_version = '2';
+// Правила базы Cookie Player.
+// Каждый видит и меняет только свои данные, и только в той форме, в которой их пишет плеер:
+// лишние поля, чужие коллекции и огромные значения отклоняются.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(m, k, max) { return !(k in m) || str(m[k], max); }
+
+    match /users/{uid} {
+      allow read, delete: if me(uid);
+      allow create, update: if me(uid)
+        && request.resource.data.keys().hasOnly(['profile', 'settings', 'stats', 'updatedAt'])
+        && (!('profile' in request.resource.data) || (
+              request.resource.data.profile is map
+              && request.resource.data.profile.keys().hasOnly(['name', 'avatar'])
+              && optStr(request.resource.data.profile, 'name', 100)
+              && optStr(request.resource.data.profile, 'avatar', 400000)))
+        && (!('settings' in request.resource.data) || request.resource.data.settings is map)
+        && (!('stats' in request.resource.data) || request.resource.data.stats is map);
+
+      // любимые треки
+      match /data/{doc} {
+        allow read, delete: if me(uid) && doc == 'liked';
+        allow create, update: if me(uid) && doc == 'liked'
+          && request.resource.data.keys().hasOnly(['tracks', 'updatedAt'])
+          && request.resource.data.tracks is list
+          && request.resource.data.tracks.size() <= 5000;
+      }
+
+      // плейлисты
+      match /playlists/{pid} {
+        allow read, delete: if me(uid);
+        allow create, update: if me(uid)
+          && pid.size() <= 64
+          && request.resource.data.keys().hasOnly(['id', 'name', 'tracks', 'created', 'updated', 'source', 'cover', 'sourceUrl'])
+          && str(request.resource.data.name, 200)
+          && request.resource.data.tracks is list
+          && request.resource.data.tracks.size() <= 3000
+          && optStr(request.resource.data, 'cover', 300000)
+          && optStr(request.resource.data, 'sourceUrl', 1000)
+          && optStr(request.resource.data, 'source', 40);
+      }
+    }
+  }
+}

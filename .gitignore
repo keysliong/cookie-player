@@ -1,0 +1,30 @@
+# зависимости и сборки
+node_modules/
+dist/
+release/
+*.log
+
+# личные настройки и ключи — НЕ публикуются
+src/private.config.js
+.firebaserc
+firebase-debug.log
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
+android/app/google-services.json
+android/local.properties
+
+# Android: генерируемое при сборке (там копия интерфейса с личными настройками)
+android/app/build/
+android/build/
+android/.gradle/
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/capacitor-cordova-android-plugins/
+
+# прочее
+.DS_Store
+Thumbs.db

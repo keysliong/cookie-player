@@ -622,3 +622,66 @@ details.set-card.adv > summary .msr:last-child { transition: rotate var(--d3) va
 .np-artist a:hover, .artist-link:hover { color: var(--md-primary); text-decoration: underline; }
 .np-album { color: var(--md-on-surface-variant); }
 @media (max-width: 720px) { .artist-hero { min-height: 240px; padding: 20px; } }
+
+/* ===================== Визуализатор ===================== */
+.viz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.np-cover-wrap { position: relative; }
+.np-viz-around { position: absolute; inset: -16%; z-index: 0; pointer-events: none; }
+.np-cover { position: relative; z-index: 1; scale: var(--pulse, 1); transition: scale .08s linear; }
+.np-viz-strip { position: relative; height: 0; margin-top: -6px; transition: height var(--d3) var(--ease); }
+.np[data-viz='strip'] .np-viz-strip { height: 56px; }
+.np-viz-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.mini-viz { position: relative; width: 64px; height: 26px; flex: none; opacity: .85; }
+.viz-preview { position: relative; height: 230px; margin: 8px 8px 4px; border-radius: var(--r-lg); background: var(--md-surface-container); overflow: hidden; display: grid; place-items: center; }
+.viz-preview .viz-host { position: absolute; inset: 0; }
+.viz-preview[data-place='strip'] .viz-host { inset: auto 16px 16px; height: 70px; }
+.viz-preview .viz-cover { position: relative; width: 120px; height: 120px; border-radius: 24px; display: grid; place-items: center; background: linear-gradient(135deg, var(--md-primary-container), var(--md-tertiary-container)); color: var(--md-on-primary-container); scale: var(--pulse, 1); }
+.viz-preview[data-place='strip'] .viz-cover { margin-bottom: 70px; width: 96px; height: 96px; }
+.viz-preview .viz-cover .msr { font-size: 48px; }
+.sleep-left { position: absolute; bottom: -4px; left: 50%; translate: -50% 0; font-size: .62rem; font-weight: 800; white-space: nowrap; color: var(--md-primary); }
+#np-sleep { position: relative; }
+
+/* ===================== Форма обложки ===================== */
+[data-cover='circle'] .np-cover .cover { border-radius: 50%; }
+[data-cover='cookie'] .np-cover .cover { border-radius: 0; -webkit-mask: var(--shape-cookie12) center/100% 100% no-repeat; mask: var(--shape-cookie12) center/100% 100% no-repeat; }
+[data-cover='vinyl'] .np-cover .cover { border-radius: 50%; box-shadow: 0 0 0 10px #111, 0 24px 60px -20px rgba(0,0,0,.7); animation: vinyl 6s linear infinite; animation-play-state: paused; }
+[data-cover='vinyl'] .np-cover { -webkit-mask: radial-gradient(circle, transparent 0 4.5%, #000 4.6%); mask: radial-gradient(circle, transparent 0 4.5%, #000 4.6%); }
+[data-cover='vinyl'] .np-cover::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: repeating-radial-gradient(circle, rgba(0,0,0,.18) 0 1px, transparent 1px 4px), radial-gradient(circle, rgba(0,0,0,.55) 0 16%, transparent 16.5%); mix-blend-mode: multiply; }
+[data-cover='vinyl'] .np.is-playing .np-cover .cover { animation-play-state: running; }
+@keyframes vinyl { to { rotate: 360deg; } }
+
+/* ===================== Фон плеера ===================== */
+[data-player-bg='theme'] .np-bg { background: radial-gradient(circle at 25% 30%, var(--md-primary-container), transparent 60%), radial-gradient(circle at 80% 70%, var(--md-tertiary-container), transparent 55%) !important; opacity: .55; filter: none; }
+[data-player-bg='none'] .np-bg { display: none; }
+[data-player-bg='aurora'] .np-bg { background: conic-gradient(from 0deg at 50% 50%, var(--md-primary), var(--md-tertiary), var(--md-secondary), var(--md-primary)) !important; filter: blur(110px) saturate(1.3); opacity: .38; animation: aurora 18s linear infinite; }
+@keyframes aurora { to { rotate: 360deg; } }
+
+/* ===================== Стеклянные панели ===================== */
+.glass .np-side, .glass .mini, .glass .set-card, .glass .quick-tile, .glass .search, .glass .menu, .glass .dialog {
+  background: color-mix(in srgb, var(--md-surface-container-high) 45%, transparent) !important;
+  backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-on-surface) 10%, transparent);
+}
+.glass .drawer { background: color-mix(in srgb, var(--md-surface-container) 55%, transparent); backdrop-filter: blur(24px); }
+
+/* ===================== Шрифты ===================== */
+[data-font='system'] { font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+[data-font='serif'] { font-family: 'Georgia', 'Cambria', 'Times New Roman', serif; }
+[data-font='mono'] { font-family: 'Cascadia Code', 'Consolas', 'JetBrains Mono', ui-monospace, monospace; }
+
+/* ===================== Компактное меню ===================== */
+@media (min-width: 721px) {
+  .compact-nav { --drawer: 96px; }
+  .compact-nav .drawer { padding: 12px 8px; align-items: center; }
+  .compact-nav .brand { padding: 10px 0 18px; justify-content: center; }
+  .compact-nav .brand-name, .compact-nav .du-meta { display: none; }
+  .compact-nav .nav { width: 100%; }
+  .compact-nav .nav-item { flex-direction: column; justify-content: center; gap: 4px; height: 64px; padding: 0; font-size: .75rem; }
+  .compact-nav .nav-ind { inset: 4px 14px auto; height: 32px; }
+}
+
+/* ===================== Текст песни ===================== */
+[data-lyrics-align='center'] .lyrics.synced p, [data-lyrics-align='center'] .lyrics.plain { text-align: center; transform-origin: center; }
+[data-lyrics-effect='plain'] .lyrics.synced p { filter: none; transform: none; }
+[data-lyrics-effect='glow'] .lyrics.synced p { filter: none; }
+[data-lyrics-effect='glow'] .lyrics.synced p.on { text-shadow: 0 0 18px color-mix(in srgb, var(--md-primary) 70%, transparent), 0 0 42px color-mix(in srgb, var(--md-primary) 35%, transparent); }

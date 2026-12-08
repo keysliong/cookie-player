@@ -7,6 +7,7 @@ import { isElectron, isAndroid, platformName, openDownloadsFolder, openExternal 
 import { updateDiscord } from '../../core/player.js';
 import { esc, ic, dialog, toast } from '../toast.js';
 import { avatarHtml, srcIcon } from '../components.js';
+import { Visualizer, VIZ_STYLES, VIZ_COLORS, vizPlacement } from '../visualizer.js';
 
 const get = (path) => path.split('.').reduce((o, k) => o?.[k], state.data.settings);
 
@@ -20,6 +21,7 @@ const SECTIONS = [
   ['account', 'Аккаунт', 'account_circle'],
   ['look', 'Внешний вид', 'palette'],
   ['player', 'Плеер', 'tune'],
+  ['viz', 'Визуализация', 'graphic_eq'],
   ['sources', 'Стриминги', 'hub'],
   ['discord', 'Discord', 'sports_esports'],
   ['storage', 'Загрузки', 'download'],
@@ -87,8 +89,31 @@ function body(sec) {
       </div>
       <div class="set-card">
         ${slider('animSpeed', 'Скорость анимаций', 0, 2, 0.25, 'x', 'animation')}
-        ${sw('blurBackground', 'Размытый фон из обложки', 'На экране плеера', 'blur_on')}
+      </div>
+      <div class="set-card">
+        <p class="set-hint">${ic('play_circle')} Экран плеера</p>
+        ${chips('coverShape', 'Форма обложки', [['rounded', 'Скруглённая'], ['circle', 'Круг'], ['vinyl', '💿 Пластинка'], ['cookie', '🍪 Печенька']], 'image')}
+        ${chips('playerBg', 'Фон плеера', [['blur', 'Размытая обложка'], ['aurora', 'Сияние'], ['theme', 'Цвет темы'], ['none', 'Без фона']], 'wallpaper')}
+        ${sw('glass', 'Стеклянные панели', 'Полупрозрачные панели с размытием — эффект «матового стекла»', 'blur_on')}
+        ${chips('lyricsAlign', 'Текст песни', [['left', 'Слева'], ['center', 'По центру']], 'format_align_left')}
+        ${chips('lyricsEffect', 'Подсветка строк', [['blur', 'Размытие соседних'], ['glow', 'Свечение'], ['plain', 'Только цвет']], 'auto_awesome')}
+      </div>
+      <div class="set-card">
+        ${chips('font', 'Шрифт', [['flex', 'Roboto Flex'], ['system', 'Системный'], ['serif', 'С засечками'], ['mono', 'Моноширинный']], 'font_download')}
+        ${sw('compactNav', 'Компактное боковое меню', 'Только значки, больше места для музыки', 'view_sidebar')}
         <button class="set-row link" id="reset-look">${ic('restart_alt', 'set-ic')}<div class="set-txt"><b>Сбросить оформление</b></div></button>
+      </div>`;
+  }
+  if (sec === 'viz') {
+    return `
+      <div class="set-card">
+        <div class="viz-preview" id="viz-preview"><div class="viz-host" id="viz-host"></div><div class="viz-cover">${ic('music_note', 'fill')}</div></div>
+        ${chips('vizStyle', 'Стиль', Object.entries(VIZ_STYLES).map(([k, [n]]) => [k, n]), 'graphic_eq')}
+        ${chips('vizColor', 'Цвет', Object.entries(VIZ_COLORS), 'palette')}
+        ${slider('vizSensitivity', 'Чувствительность', 0.4, 2.5, 0.1, 'x', 'tune')}
+        ${sw('vizCoverPulse', 'Обложка пульсирует в такт', 'Лёгкое увеличение обложки на басах', 'favorite')}
+        ${sw('vizMini', 'Визуализатор в мини-плеере', 'Маленькие полоски внизу экрана', 'equalizer')}
+        <p class="set-hint">Визуализатор слушает настоящий звук: YouTube Music, SoundCloud и скачанные треки. Если звук недоступен (например, трек 18+ через запасной режим), показывается плавная имитация. Быстро сменить стиль можно кнопкой ${ic('graphic_eq')} на экране плеера.</p>
       </div>`;
   }
   if (sec === 'player') {
@@ -180,9 +205,21 @@ function bind(el, sec, redraw) {
   sb.querySelectorAll('[data-shape]').forEach((b) => (b.onclick = () => { setSetting('buttonShape', b.dataset.shape); sb.querySelectorAll('.shape-opt').forEach((x) => x.classList.toggle('on', x === b)); }));
   sb.querySelector('#reset-look')?.addEventListener('click', () => {
     const d = defaultSettings();
-    for (const k of ['themeMode', 'seedColor', 'dynamicColor', 'schemeVariant', 'contrast', 'amoled', 'buttonShape', 'spinPlayButton', 'animSpeed', 'blurBackground', 'coverRadius', 'cornerScale', 'fontScale', 'compact']) setSetting(k, d[k]);
+    for (const k of ['themeMode', 'seedColor', 'dynamicColor', 'schemeVariant', 'contrast', 'amoled', 'buttonShape', 'spinPlayButton', 'animSpeed', 'playerBg', 'coverRadius', 'cornerScale', 'fontScale', 'compact', 'coverShape', 'glass', 'font', 'compactNav', 'lyricsAlign', 'lyricsEffect']) setSetting(k, d[k]);
     redraw();
   });
+  if (sec === 'viz') {
+    let pv = null;
+    const mount = () => {
+      pv?.destroy(); pv = null;
+      const host = sb.querySelector('#viz-host'); if (!host) return;
+      const st = state.data.settings.vizStyle;
+      sb.querySelector('#viz-preview').dataset.place = vizPlacement(st);
+      if (st !== 'off') pv = new Visualizer(host, { style: st, pulseEl: sb.querySelector('.viz-cover') });
+    };
+    mount();
+    const off = bus.on('settings', (p) => { if (!sb.isConnected) return off(); if (p === 'vizStyle') mount(); });
+  }
   if (sec === 'player') {
     import('../wave.js').then(({ WaveProgress }) => { const h = sb.querySelector('#wave-preview'); if (h) new WaveProgress(h, { height: 34 }); });
   }

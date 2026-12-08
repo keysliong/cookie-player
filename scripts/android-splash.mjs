@@ -47,4 +47,7 @@ for (const [d, s] of Object.entries({ mdpi: 24, hdpi: 36, xhdpi: 48, xxhdpi: 72,
   fs.mkdirSync(dir, { recursive: true });
   await sharp(noteSvg, { density: 300 }).resize(s, s).png().toFile(path.join(dir, 'ic_stat_music.png'));
 }
+// скрипт спектра для визуализатора (общий с версией для Windows/macOS)
+fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
+fs.copyFileSync(path.join(root, 'electron', 'yt-frame.js'), path.join(res, 'raw', 'yt_frame.js'));
 console.log('android splash + icons ok');

@@ -48,6 +48,14 @@ public class MainActivity extends BridgeActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, KEEP_VISIBLE, Collections.singleton("*"));
+            // спектр звука для визуализатора — только во фрейме YouTube-плеера
+            try (java.io.InputStream in = getResources().openRawResource(R.raw.yt_frame)) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+                String vizJs = bo.toString("UTF-8");
+                WebViewCompat.addDocumentStartJavaScript(wv, vizJs, Collections.singleton("https://www.youtube.com"));
+            } catch (Exception ignored) {}
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(wv, "CookieAndroid", Collections.singleton("https://cookieplayer.app"),

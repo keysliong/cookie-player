@@ -64,6 +64,13 @@ export function applyTheme() {
   root.style.setProperty('--lyrics-scale', String(s.lyricsSize));
   root.classList.toggle('compact', !!s.compact);
   root.classList.toggle('no-spin', !s.spinPlayButton);
+  root.classList.toggle('glass', !!s.glass);
+  root.classList.toggle('compact-nav', !!s.compactNav);
+  root.dataset.font = s.font || 'flex';
+  root.dataset.cover = s.coverShape || 'rounded';
+  root.dataset.playerBg = s.playerBg || 'blur';
+  root.dataset.lyricsAlign = s.lyricsAlign || 'left';
+  root.dataset.lyricsEffect = s.lyricsEffect || 'blur';
   root.classList.toggle('no-anim', !(s.animSpeed > 0));
   root.classList.toggle('amoled', !!(s.amoled && dark));
   applyShapes(s.buttonShape);
@@ -75,7 +82,7 @@ export function applyTheme() {
 
 mql.addEventListener('change', applyTheme);
 bus.on('settings', (path) => {
-  if (path === '*' || /^(themeMode|seedColor|dynamicColor|schemeVariant|contrast|amoled|animSpeed|cornerScale|fontScale|coverRadius|compact|buttonShape|lyricsSize|spinPlayButton)$/.test(path)) applyTheme();
+  if (path === '*' || /^(themeMode|seedColor|dynamicColor|schemeVariant|contrast|amoled|animSpeed|cornerScale|fontScale|coverRadius|compact|buttonShape|lyricsSize|spinPlayButton|glass|compactNav|font|coverShape|playerBg|lyricsAlign|lyricsEffect)$/.test(path)) applyTheme();
 });
 
 const seedCache = new Map();

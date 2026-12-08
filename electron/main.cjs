@@ -185,6 +185,7 @@ handle('downloads-dir', () => downloadsDir());
 // Усиление громкости YouTube-плеера: встраиваемся в его iframe, ставим усилитель + лимитер,
 // и не даём ему перебивать системную карточку «Сейчас играет» своими данными
 handle('yt-boost', async (_e, { gain }) => {
+  const g = Math.max(1, Math.min(3, Number(gain) || 1));
   const code = `(() => {
     try {
       if (!window.__cpMs) {
@@ -193,26 +194,38 @@ handle('yt-boost', async (_e, { gain }) => {
       }
       const v = document.querySelector('video');
       if (!v) return 'no-video';
-      if (!window.__cp || window.__cp.v !== v) {
-        const ctx = window.__cp?.ctx || new AudioContext();
+      let cp = window.__cp;
+      if (!cp || cp.v !== v) {
+        const ctx = (cp && cp.ctx) || new AudioContext();
         const src = ctx.createMediaElementSource(v);
-        const g = ctx.createGain();
-        const lim = ctx.createDynamicsCompressor();
-        lim.threshold.value = -3; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.2;
-        src.connect(g).connect(lim).connect(ctx.destination);
-        window.__cp = { ctx, g, v };
+        cp = window.__cp = { ctx, v, src };
       }
-      if (window.__cp.ctx.state === 'suspended') window.__cp.ctx.resume();
-      window.__cp.g.gain.value = ${Number(gain) || 1};
+      if (!cp.g) {
+        const ctx = cp.ctx;
+        cp.g = ctx.createGain();
+        cp.lim = ctx.createDynamicsCompressor();
+        cp.lim.threshold.value = -3; cp.lim.knee.value = 4; cp.lim.ratio.value = 12; cp.lim.attack.value = 0.003; cp.lim.release.value = 0.2;
+        cp.an = cp.an || ctx.createAnalyser();
+        try { cp.src.disconnect(); } catch (e) {}
+        cp.src.connect(cp.g).connect(cp.lim).connect(ctx.destination);
+        cp.lim.connect(cp.an);
+      }
+      if (cp.ctx.state === 'suspended') cp.ctx.resume();
+      cp.g.gain.value = ${g};
       return 'ok';
     } catch (e) { return 'err ' + e.message; }
   })()`;
   const res = [];
   for (const f of win?.webContents.mainFrame.framesInSubtree || []) {
-    if (/youtube(-nocookie)?\.com\/embed/.test(f.url)) res.push(await f.executeJavaScript(code).catch((e) => 'fail ' + e.message));
+    if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(f.url)) {
+      res.push(await f.executeJavaScript(code).catch((e) => 'fail ' + e.message));
+      await f.executeJavaScript(YT_FRAME_JS).catch(() => {}); // спектр для визуализатора
+    }
   }
   return res;
 });
+// скрипт фрейма YouTube для визуализатора (тот же, что встраивается на Android)
+const YT_FRAME_JS = fs.readFileSync(path.join(__dirname, 'yt-frame.js'), 'utf8');
 
 // ---------- Запасной YouTube-плеер ----------
 // Некоторые записи правообладатели запрещают встраивать (ошибка 150). Обычная страница YouTube

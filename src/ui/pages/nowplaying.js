@@ -1,10 +1,12 @@
 // Экран плеера: обложка, змейка-прогресс, управление, текст песни, очередь
 import { state, bus, isLiked, toggleLike, isDownloaded } from '../../core/store.js';
-import { player, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, jumpTo, removeFromQueue, downloadTrack, isDownloading, startWave } from '../../core/player.js';
+import { player, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, jumpTo, removeFromQueue, downloadTrack, isDownloading, startWave, setSleepTimer, sleepLeft } from '../../core/player.js';
+import { Visualizer, VIZ_STYLES, vizPlacement } from '../visualizer.js';
+import { setSetting } from '../../core/store.js';
 import { getLyrics } from '../../sources/lyrics.js';
 import { WaveProgress } from '../wave.js';
 import { bindSwipe } from '../swipe.js';
-import { esc, ic, toast } from '../toast.js';
+import { esc, ic, toast, menu } from '../toast.js';
 import { coverUrl, fmt, srcIcon, trackSources, pickPlaylist, trackMenu, coverImg, uncensoredBadge, artistHref } from '../components.js';
 
 let side = 'lyrics';
@@ -12,9 +14,11 @@ let side = 'lyrics';
 export function render(el) {
   el.innerHTML = `
   <div class="np-bg" id="np-bg"></div>
+  <div class="np-viz-bg" id="np-viz-bg"></div>
   <div class="np">
     <section class="np-main">
-      <div class="np-cover-wrap"><div class="np-cover" id="np-cover"></div></div>
+      <div class="np-cover-wrap"><div class="np-viz-around" id="np-viz-around"></div><div class="np-cover" id="np-cover"></div></div>
+      <div class="np-viz-strip" id="np-viz-strip"></div>
       <div class="np-info">
         <div class="np-titles">
           <div class="np-src" id="np-src"></div>
@@ -38,6 +42,8 @@ export function render(el) {
         <button class="icon-btn" id="np-add" title="В плейлист">${ic('playlist_add')}</button>
         <button class="icon-btn" id="np-dl" title="Скачать">${ic('download')}</button>
         <div class="vol wide">${ic('volume_down')}<input type="range" min="0" max="1" step="0.01" id="np-vol"/>${ic('volume_up')}</div>
+        <button class="icon-btn" id="np-viz" title="Визуализатор">${ic('graphic_eq')}</button>
+        <button class="icon-btn" id="np-sleep" title="Таймер сна">${ic('bedtime')}<span class="sleep-left" id="np-sleep-left"></span></button>
         <button class="icon-btn" id="np-more" title="Ещё">${ic('more_horiz')}</button>
       </div>
     </section>
@@ -52,6 +58,28 @@ export function render(el) {
 
   const $ = (s) => el.querySelector(s);
   const wave = new WaveProgress($('#np-wave'), { height: 34 });
+  // визуализатор: место зависит от стиля (вокруг обложки / полоса под ней / фон)
+  let viz = null;
+  const mountViz = () => {
+    viz?.destroy(); viz = null;
+    const st = state.data.settings.vizStyle;
+    const place = vizPlacement(st);
+    el.querySelector('.np').dataset.viz = place;
+    const host = { around: '#np-viz-around', strip: '#np-viz-strip', background: '#np-viz-bg' }[place];
+    if (host) viz = new Visualizer($(host), { style: st, pulseEl: $('#np-cover') });
+    else $('#np-cover').style.removeProperty('--pulse');
+  };
+  mountViz();
+  $('#np-viz').onclick = (e) => menu(e.currentTarget, Object.entries(VIZ_STYLES).map(([k, [name]]) => ({
+    icon: state.data.settings.vizStyle === k ? 'radio_button_checked' : 'radio_button_unchecked', label: name, run: () => setSetting('vizStyle', k),
+  })));
+  const sleepLabel = () => { const l = sleepLeft(); $('#np-sleep-left').textContent = l; $('#np-sleep').classList.toggle('on', !!l); };
+  sleepLabel();
+  $('#np-sleep').onclick = (e) => menu(e.currentTarget, [
+    ...[15, 30, 45, 60, 90].map((m) => ({ icon: 'timer', label: `Через ${m} минут`, run: () => setSleepTimer(m) })),
+    { icon: 'music_off', label: 'После этого трека', run: () => setSleepTimer('track') },
+    ...(sleepLeft() ? ['-', { icon: 'timer_off', label: 'Выключить таймер', danger: true, run: () => setSleepTimer(0) }] : []),
+  ]);
   bindSwipe($('#np-cover'));
   const vol = $('#np-vol');
   vol.value = state.data.settings.volume;
@@ -81,6 +109,7 @@ export function render(el) {
     pb.querySelector('.msr').textContent = player.playing ? 'pause' : 'play_arrow';
     pb.classList.toggle('playing', player.playing);
     pb.classList.toggle('loading', player.loading);
+    el.querySelector('.np').classList.toggle('is-playing', !!player.playing);
     if (!t) {
       $('#np-cover').innerHTML = `<div class="cover ph">${ic('music_note')}</div>`;
       $('#np-panel').innerHTML = `<div class="empty small">${ic('waves')}<p>Ничего не играет</p><button class="btn filled" id="go-wave">Включить «Мою волну»</button></div>`;
@@ -103,7 +132,7 @@ export function render(el) {
     c.classList.remove('in'); void c.offsetWidth;
     c.innerHTML = coverImg(t, 'big');
     c.classList.add('in');
-    $('#np-bg').style.backgroundImage = cover && state.data.settings.blurBackground ? `url("${cover.replace(/"/g, '%22')}")` : 'none';
+    $('#np-bg').style.backgroundImage = cover && (state.data.settings.playerBg || 'blur') === 'blur' ? `url("${cover.replace(/"/g, '%22')}")` : 'none';
     $('#np-title').innerHTML = esc(t.title) + uncensoredBadge(t);
     const names = t.artist.split(/\s*(?:,|&| и | feat\.? | ft\.? )\s*/i).filter(Boolean);
     $('#np-artist').innerHTML = names.map((n, i) => `<a href="${artistHref(i === 0 ? t : null, i === 0 && t.artistId ? null : n)}">${esc(n)}</a>`).join(', ') + (t.album ? `<span class="np-album"> · ${esc(t.album)}</span>` : '');
@@ -184,6 +213,8 @@ export function render(el) {
     bus.on('data:liked', drawTrack),
     bus.on('downloads', drawTrack),
     bus.on('settings', drawTrack),
+    bus.on('settings', (p) => { if (p === '*' || p === 'vizStyle') mountViz(); if (p === 'playerBg') { lastId = null; drawTrack(); } }),
+    bus.on('sleep', sleepLabel),
     bus.on('volume', (v) => (vol.value = v)),
     bus.on('queue', () => side === 'queue' && drawQueue()),
     bus.on('track', () => side === 'queue' && drawQueue()),
@@ -195,5 +226,5 @@ export function render(el) {
     else if (e.code === 'ArrowLeft') seek(player.time - 5);
   };
   document.addEventListener('keydown', keys);
-  return () => { offs.forEach((o) => o()); clearInterval(timeTimer); wave.destroy(); document.removeEventListener('keydown', keys); };
+  return () => { offs.forEach((o) => o()); clearInterval(timeTimer); wave.destroy(); viz?.destroy(); document.removeEventListener('keydown', keys); };
 }

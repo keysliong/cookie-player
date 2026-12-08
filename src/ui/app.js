@@ -3,6 +3,7 @@ import { state, bus, isLiked, toggleLike } from '../core/store.js';
 import { player, toggle, next, prev, setVolume, restoreSession } from '../core/player.js';
 import { isElectron } from '../core/platform.js';
 import { WaveProgress } from './wave.js';
+import { Visualizer } from './visualizer.js';
 import { bindSwipe } from './swipe.js';
 import { esc, ic } from './toast.js';
 import { coverImg, avatarHtml, trackSources, uncensoredBadge } from './components.js';
@@ -60,6 +61,7 @@ export function mountApp(root) {
           <button class="icon-btn" id="m-next">${ic('skip_next', 'fill')}</button>
         </div>
         <div class="mini-extra hide-sm">
+          <div class="mini-viz" id="mini-viz"></div>
           <button class="icon-btn" id="m-like">${ic('favorite')}</button>
           <div class="vol">${ic('volume_up')}<input type="range" min="0" max="1" step="0.01" id="m-vol"/></div>
         </div>
@@ -73,6 +75,14 @@ export function mountApp(root) {
 
   // мини-плеер
   new WaveProgress(root.querySelector('#mini-wave'), { height: 10, mini: true });
+  let miniViz = null;
+  const mountMiniViz = () => {
+    miniViz?.destroy(); miniViz = null;
+    const s = state.data.settings;
+    if (s.vizMini && s.vizStyle !== 'off') miniViz = new Visualizer(root.querySelector('#mini-viz'), { style: 'bars', mini: true });
+  };
+  mountMiniViz();
+  bus.on('settings', (p) => { if (p === '*' || p === 'vizMini' || p === 'vizStyle') mountMiniViz(); });
   root.querySelector('#m-play').onclick = toggle;
   root.querySelector('#m-next').onclick = () => next();
   root.querySelector('#m-prev').onclick = prev;

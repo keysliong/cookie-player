@@ -20,6 +20,20 @@ export const defaultSettings = () => ({
   waveThickness: 4,
   animSpeed: 1, // 0 = выкл
   blurBackground: true,
+  // визуализатор
+  vizStyle: 'cookie', // off | cookie | rays | particles | bars | mirror | wave | aurora
+  vizColor: 'theme', // theme | rainbow | mono
+  vizSensitivity: 1,
+  vizMini: true, // полоски в мини-плеере
+  vizCoverPulse: true, // обложка пульсирует в такт басу
+  // оформление плеера
+  coverShape: 'rounded', // rounded | circle | vinyl | cookie
+  playerBg: 'blur', // blur | aurora | theme | none
+  glass: false, // полупрозрачные «стеклянные» панели
+  font: 'flex', // flex | system | serif | mono | rounded
+  compactNav: false, // боковое меню только из значков
+  lyricsAlign: 'left', // left | center
+  lyricsEffect: 'blur', // blur | plain | glow
   coverRadius: 28,
   cornerScale: 1,
   fontScale: 1,
@@ -75,6 +89,7 @@ const debounce = (key, fn, ms = 600) => { clearTimeout(timers[key]); timers[key]
 
 export function mergeSettings(s) {
   const d = defaultSettings();
+  if (s && s.blurBackground === false && !s.playerBg) s = { ...s, playerBg: 'theme' };
   return { ...d, ...s, sources: { ...d.sources, ...(s?.sources || {}) }, discord: { ...d.discord, ...(s?.discord || {}) } };
 }
 

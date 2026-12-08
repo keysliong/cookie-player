@@ -1,6 +1,7 @@
 // Плеер: очередь, повтор, перемешивание, движки воспроизведения, Discord RPC, системные медиакнопки
 import { discordAppId } from '../firebase-config.js';
 import Hls from 'hls.js';
+import { attachAudioAnalyser, setPlayingProvider } from './analyser.js';
 import { state, bus, recordPlay, saveLocal, cleanTrack } from './store.js';
 import { themeFromCover } from './theme.js';
 import { discordActivity, downloadFile, isElectron, imageDataUrl, ytBoost } from './platform.js';
@@ -33,6 +34,11 @@ class AudioEngine {
         const lim = this.ctx.createDynamicsCompressor();
         lim.threshold.value = -3; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.2;
         src.connect(this.gain).connect(lim).connect(this.ctx.destination);
+        // спектр для визуализатора
+        const an = this.ctx.createAnalyser();
+        an.fftSize = 1024; an.smoothingTimeConstant = 0.5; an.minDecibels = -85; an.maxDecibels = -12;
+        lim.connect(an);
+        attachAudioAnalyser(an);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
       this.gain.gain.value = g;
@@ -425,7 +431,10 @@ export async function startWave(mood = 'all') {
   } catch (e) { toast('Не удалось запустить волну: ' + e.message); }
 }
 
-function onEnded() { next(true); }
+function onEnded() {
+  if (sleep.afterTrack) { sleep.afterTrack = false; player.playing = false; emit(); bus.emit('sleep'); toast('Таймер сна: трек закончился. Спокойной ночи!'); return; }
+  next(true);
+}
 
 // ======================= СКАЧИВАНИЕ =======================
 const downloading = new Set();
@@ -698,3 +707,29 @@ if (typeof window !== 'undefined' && window.CookieAndroid) {
   });
   window.__cpMediaAction = (cmd) => { if (cmd === 'next') next(); else if (cmd === 'prev') prev(); else toggle(); };
 }
+
+setPlayingProvider(() => !!player.playing && !player.loading);
+// на SoundCloud и скачанных треках анализатор подключается при первом воспроизведении
+bus.on('player', () => { if (player.playing && player.engine === engines.audio) engines.audio.setGain(Math.max(1, Number(state.data.settings.boost) || 1)); });
+
+
+// ======================= ТАЙМЕР СНА =======================
+export const sleep = { at: 0, afterTrack: false, timer: null };
+export function setSleepTimer(minutes) {
+  clearInterval(sleep.timer);
+  sleep.at = 0; sleep.afterTrack = false;
+  if (minutes === 'track') { sleep.afterTrack = true; toast('Музыка остановится после этого трека'); }
+  else if (minutes > 0) {
+    sleep.at = Date.now() + minutes * 60000;
+    toast(`Таймер сна: ${minutes} мин`);
+    sleep.timer = setInterval(() => {
+      if (Date.now() < sleep.at) return bus.emit('sleep');
+      clearInterval(sleep.timer); sleep.at = 0;
+      if (player.playing) toggle();
+      toast('Таймер сна: музыка на паузе. Спокойной ночи!');
+      bus.emit('sleep');
+    }, 1000);
+  } else toast('Таймер сна выключен');
+  bus.emit('sleep');
+}
+export const sleepLeft = () => (sleep.afterTrack ? 'после трека' : sleep.at ? Math.max(0, Math.ceil((sleep.at - Date.now()) / 60000)) + ' мин' : '');

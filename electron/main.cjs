@@ -1,5 +1,5 @@
 // Cookie Player — главный процесс Electron
-const { app, BrowserWindow, ipcMain, net, shell, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, net, shell, nativeTheme, dialog, session, webFrameMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -351,7 +351,34 @@ handle('discord', async (_e, { clientId, activity }) => {
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
+// ---------- блокировка рекламы ----------
+// Запросы к рекламным серверам Google/YouTube не уходят вовсе; в плеер YouTube встраивается скрипт,
+// который вырезает рекламные вставки и проматывает рекламу, если она всё же началась.
+const YT_ADBLOCK_JS = fs.readFileSync(path.join(__dirname, 'yt-adblock.js'), 'utf8');
+const AD_URLS = [
+  '*://*.doubleclick.net/*', '*://*.googlesyndication.com/*', '*://*.googleadservices.com/*',
+  '*://*.google-analytics.com/*', '*://*.googletagservices.com/*', '*://*.moatads.com/*',
+  '*://www.youtube.com/pagead/*', '*://www.youtube.com/api/stats/ads*', '*://www.youtube.com/get_midroll_info*',
+  '*://www.youtube.com/ptracking*', '*://www.youtube.com/youtubei/v1/log_event*', '*://www.youtube-nocookie.com/pagead/*',
+];
+let adsBlocked = 0;
+function blockAds(ses) {
+  ses.webRequest.onBeforeRequest({ urls: AD_URLS }, (_d, cb) => { adsBlocked++; cb({ cancel: true }); });
+}
+function injectAdblock(wc) {
+  wc.on('did-frame-finish-load', (_e, _isMain, pid, rid) => {
+    try {
+      const f = webFrameMain.fromId(pid, rid);
+      if (f && /^https:\/\/(www\.|m\.)?youtube(-nocookie)?\.com\//.test(f.url)) f.executeJavaScript(YT_ADBLOCK_JS).catch(() => {});
+    } catch {}
+  });
+}
+app.on('web-contents-created', (_e, wc) => injectAdblock(wc));
+handle('ads-blocked', () => adsBlocked);
+
 app.whenReady().then(() => {
+  blockAds(session.defaultSession);
+  blockAds(session.fromPartition('persist:ytpage'));
   server.listen(PORT, '127.0.0.1', createWindow);
   server.on('error', (e) => { dialog.showErrorBox('Cookie Player', 'Порт ' + PORT + ' занят: ' + e.message); app.quit(); });
 });

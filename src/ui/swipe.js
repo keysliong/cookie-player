@@ -30,6 +30,7 @@ export function bindSwipe(el, { onTap } = {}) {
       el.style.transform = `translateX(${dir * w}px) rotate(${dir * 8}deg)`;
       el.style.opacity = '0';
       setTimeout(() => {
+        import('../core/player.js').then((m) => m.logSwipe?.(dir < 0 ? 'свайп: следующий' : 'свайп: предыдущий'));
         if (dir < 0) next(); else prev(true);
         // новая карточка «въезжает» с другой стороны
         el.style.transition = 'none';

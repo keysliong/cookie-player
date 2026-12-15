@@ -93,19 +93,33 @@ class YouTubeEngine {
           events: {
             onReady: res,
             onStateChange: (e) => {
-              if (e.data === 0) this.onEnded?.();
+              if (e.data === 0) {
+                const vid = this.p.getVideoData?.()?.video_id;
+                if (vid && this.expected && vid !== this.expected) return this.onLog?.('событие «закончился» от прошлого видео — пропущено');
+                const d = this.duration, t = this.time;
+                // YouTube иногда шлёт «закончился» посреди трека (например, после рекламы) — не переключаем
+                // после рекламы YouTube тоже шлёт «закончился»: сверяем и с длиной самой песни
+                const meta = player.current?.duration || 0;
+                const early = (d > 0 && d - t > 4) || (meta > 30 && d > 0 && d < meta * 0.5);
+                if (early && (this.falseEnds = (this.falseEnds || 0) + 1) <= 2) { this.onLog?.(`ложное «закончился» на ${Math.round(t)} из ${Math.round(d)} с — продолжаю`); this.p.playVideo(); return; }
+                this.onEnded?.();
+              }
               else if (e.data === 1) this.onState?.('playing');
               else if (e.data === 2) this.onState?.('paused');
               else if (e.data === 3) this.onState?.('buffering');
             },
-            onError: (e) => this.onError?.(e.data),
+            onError: (e) => {
+              const vid = this.p.getVideoData?.()?.video_id;
+              if (vid && this.expected && vid !== this.expected) return this.onLog?.('ошибка от прошлого видео — пропущена');
+              this.onError?.(e.data);
+            },
           },
         });
       });
     })();
     return this.ready;
   }
-  async load(videoId, start = 0) { await this.init(); this.p.loadVideoById({ videoId, startSeconds: start }); }
+  async load(videoId, start = 0) { await this.init(); this.expected = videoId; this.falseEnds = 0; this.p.loadVideoById({ videoId, startSeconds: start }); }
   play() { this.p?.playVideo(); }
   pause() { this.p?.pauseVideo(); }
   seek(s) { this.p?.seekTo(s, true); }
@@ -196,11 +210,18 @@ export const player = {
 };
 
 const emit = () => bus.emit('player', player);
+/** Журнал: почему трек остановился или переключился (для диагностики) */
+export const skipLog = [];
+function logSkip(what, extra = {}) {
+  skipLog.push({ at: new Date().toLocaleTimeString('ru-RU'), what, title: player.current?.title, t: Math.round(player.time), d: Math.round(player.duration), ...extra });
+  if (skipLog.length > 50) skipLog.shift();
+}
 let loadToken = 0;
 let ytTried = new Set();
 
 for (const [name, e] of Object.entries(engines)) {
-  e.onEnded = () => player.engine === e && onEnded();
+  e.onEnded = () => { if (player.engine !== e) return; logSkip('трек закончился', { engine: name }); onEnded(); };
+  e.onLog = (msg) => logSkip(msg, { engine: name });
   e.onState = (s) => {
     if (player.engine !== e) return;
     player.playing = s === 'playing' || (s === 'buffering' && player.playing);
@@ -209,11 +230,17 @@ for (const [name, e] of Object.entries(engines)) {
     if (s === 'playing') applyBoost();
     emit(); updateMediaSession(); updateDiscord();
   };
-  e.onError = (err) => player.engine === e && onEngineError(name, err);
+  e.onError = (err) => { if (player.engine !== e) return; logSkip('ошибка воспроизведения ' + err, { engine: name }); onEngineError(name, err); };
 }
 
 async function onEngineError(name, err) {
   const t = player.current;
+  const pos = player.time;
+  if (name === 'youtube' && t && ![100, 101, 150, 152, 153].includes(Number(err)) && pos > 2 && !t._retried) {
+    t._retried = true;
+    logSkip('сбой посреди песни — продолжаю с ' + Math.round(pos) + ' с');
+    try { await engines.youtube.load([...ytTried].at(-1) || t.ytId, Math.max(0, pos - 1)); return; } catch {}
+  }
   console.warn('engine error', name, err);
   // YouTube запретил встраивание этого видео — пробуем другую загрузку того же трека
   if (name === 'youtube' && t && [100, 101, 150, 152, 153].includes(Number(err))) {
@@ -498,8 +525,8 @@ if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler('play', () => !player.playing && toggle());
   ms.setActionHandler('pause', () => player.playing && toggle());
-  ms.setActionHandler('nexttrack', () => next());
-  ms.setActionHandler('previoustrack', () => prev());
+  ms.setActionHandler('nexttrack', () => { logSkip('системная кнопка «следующий» (клавиатура, наушники или виджет Windows)'); next(); });
+  ms.setActionHandler('previoustrack', () => { logSkip('системная кнопка «предыдущий»'); prev(); });
   try { ms.setActionHandler('seekto', (d) => seek(d.seekTime)); } catch {}
 }
 
@@ -705,7 +732,7 @@ if (typeof window !== 'undefined' && window.CookieAndroid) {
       window.CookieAndroid.postMessage(JSON.stringify(t ? { playing: !!player.playing, title: t.title || 'Cookie Player', artist: t.artist || '' } : { stop: true }));
     } catch {}
   });
-  window.__cpMediaAction = (cmd) => { if (cmd === 'next') next(); else if (cmd === 'prev') prev(); else toggle(); };
+  window.__cpMediaAction = (cmd) => { logSkip('кнопка в уведомлении Android: ' + cmd); if (cmd === 'next') next(); else if (cmd === 'prev') prev(); else toggle(); };
 }
 
 setPlayingProvider(() => !!player.playing && !player.loading);
@@ -733,3 +760,7 @@ export function setSleepTimer(minutes) {
   bus.emit('sleep');
 }
 export const sleepLeft = () => (sleep.afterTrack ? 'после трека' : sleep.at ? Math.max(0, Math.ceil((sleep.at - Date.now()) / 60000)) + ' мин' : '');
+
+if (typeof window !== 'undefined') window.cookieDebug = { ...(window.cookieDebug || {}), skipLog };
+
+export const logSwipe = (what) => logSkip(what);

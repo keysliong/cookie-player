@@ -183,6 +183,7 @@ function body(sec) {
       <div class="about-logo"><div class="logo-cookie big"><span class="msr fill">music_note</span></div></div>
       <h2>Cookie Player</h2>
       <p>Версия 1.0.0 · ${platformName}</p>
+      ${(() => { const log = window.cookieDebug?.skipLog || []; return `<div class="set-card skip-log"><b>Журнал переключений</b><small>Почему трек останавливался или переключался сам — пригодится, если что-то работает не так.</small>${log.length ? '<ol>' + log.slice(-20).reverse().map((x) => `<li><span>${esc(x.at)}</span> ${esc(x.what)}${x.title ? ' — «' + esc(x.title) + '»' : ''}${x.d ? ` (${x.t} из ${x.d} с)` : ''}</li>`).join('') + '</ol>' : '<p>Пока пусто — значит, ничего не переключалось само.</p>'}</div>`; })()}
       <p class="set-hint">Музыкальный плеер в стиле Material You: YouTube Music, SoundCloud, импорт из Яндекс Музыки и Spotify, тексты песен (lrclib.net), «Моя волна», синхронизация между устройствами.</p>
     </div>`;
 }
